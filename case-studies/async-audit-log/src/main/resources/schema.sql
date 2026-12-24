@@ -1,0 +1,8 @@
+CREATE TABLE audit_log (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    http_method VARCHAR(12) NOT NULL,
+    path VARCHAR(512) NOT NULL,
+    operation VARCHAR(160) NOT NULL,
+    called_at TIMESTAMP NOT NULL,
+    duration_ms BIGINT NOT NULL
+);
