@@ -1,4 +1,4 @@
-package io.github.leticiakang.auditlog.catalog;
+package com.example.auditlog.catalog;
 
 import java.util.List;
 import org.springframework.stereotype.Component;

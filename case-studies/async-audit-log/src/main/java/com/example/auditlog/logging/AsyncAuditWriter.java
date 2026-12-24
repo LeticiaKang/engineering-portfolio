@@ -1,4 +1,4 @@
-package io.github.leticiakang.auditlog.logging;
+package com.example.auditlog.logging;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

@@ -1,4 +1,4 @@
-package io.github.leticiakang.auditlog.logging;
+package com.example.auditlog.logging;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

@@ -1,57 +1,69 @@
 # API 이력 중복 제거와 비동기 저장
 
-[전체 목차](../../) / [실무 사례 재구현](../)
+중첩 메서드마다 기록하던 API 이력을 Controller에서 한 번만 남기고, DB 저장을 별도 워커로 분리했습니다.
 
-**실무 경험 기반 재구현** · Java 21 · Spring Boot · Spring AOP · H2
+[검증 결과 보기](docs/verification.md) · [핵심 코드 3개](#핵심-코드-3개) · [테스트로 재현](#테스트로-재현) · [실무 사례 목록](../)
 
-업무 시스템에서 API 사용 이력이 중첩된 메서드마다 저장되는 원인을 분석하고 AOP 범위를 줄였습니다. Spring `@Async`와 전용 스레드풀을 사용해 로그의 DB 저장을 요청 처리 흐름에서 분리하는 기능도 직접 구현했습니다. 당시 직무 목록 API를 한 번 호출한 비교 기록에서 적재 행이 **5건에서 1건**으로 감소했습니다. 이 예제는 가상 카탈로그와 인메모리 DB로 같은 문제와 해결 방식을 재현합니다.
+| 근거 | 확인한 결과 |
+| --- | --- |
+| 실무 관측 | 직무 목록 API 1회 비교에서 사용 이력 **5행 → 1행** |
+| 공개 재구현 | 가상 카탈로그 API 1회 호출에서 H2 적재 **5행 → 1행** |
+| 공개 재구현 | 워커가 저장을 기다리는 동안 **HTTP 200·DB 0행**, 대기 해제 후 **DB 1행** |
 
-## 요청 한 건에 여러 로그가 쌓이는 원인은 무엇일까?
+업무에서 AOP 적용 범위 변경과 Spring `@Async` 기반 로그 적재를 직접 구현했습니다. 공개 예제는 그 처리 흐름을 가상 카탈로그와 인메모리 H2에 옮겨 재현합니다.
 
-기존에는 Controller, Service, 내부 조회 메서드가 반환될 때마다 AOP가 동기적으로 이력을 저장했습니다. API 요청 한 건을 추적하는 데 필요한 이력은 Controller에서 한 번만 기록하고, 요청이 가진 메서드와 경로 등 저장에 필요한 값은 불변 객체로 만들어 워커에 전달합니다.
+## 핵심 코드 3개
 
-| 구간 | 기준 프로필 `baseline` | 개선 프로필 (기본) |
-| --- | --- | --- |
-| AOP 범위 | 가상 카탈로그의 Controller, Service, 데이터 메서드 | Controller 메서드. `@NoLogging` 적용 대상 제외 |
-| DB 기록 | 각 메서드 반환 시 요청 스레드에서 저장 | Controller 실행 후 작업을 제출하고 워커에서 저장 |
-| `GET /api/catalog` 1회 | Controller 1건 + Service 1건 + 내부 조회 3건 | Controller 1건 |
+| 읽는 순서 | 확인할 동작 |
+| --- | --- |
+| 1. [ControllerAuditAspect](src/main/java/com/example/auditlog/logging/ControllerAuditAspect.java) | Controller에만 AOP를 적용하고 `@NoLogging`이 붙은 호출을 제외합니다. |
+| 2. [AsyncAuditWriter](src/main/java/com/example/auditlog/logging/AsyncAuditWriter.java) | `@Async("logExecutor")`로 저장 작업을 실행합니다. [AuditStore](src/main/java/com/example/auditlog/logging/AuditStore.java)가 워커 스레드에서 트랜잭션을 열고 저장합니다. |
+| 3. [AsyncWriteBoundaryTest](src/test/java/com/example/auditlog/AsyncWriteBoundaryTest.java) | 워커를 DB 쓰기 직전에 대기시키고, 요청이 끝난 시점과 워커를 풀어 준 뒤의 DB 행 수를 각각 확인합니다. |
 
-AOP 범위를 줄여 적재 건수를 줄이고, 비동기 실행으로 요청 스레드가 DB 저장 완료를 기다리는 구간을 없앴습니다. 워커의 저장 트랜잭션은 요청 처리와 분리됩니다. 제출이 성공하면 요청이 결과를 반환할 수 있으며 실제 전송과 DB 커밋의 완료 순서는 워커 스케줄링에 따라 달라집니다.
+[변경 전 AOP](src/main/java/com/example/auditlog/logging/SynchronousAuditAspect.java) · [요청 값 추출](src/main/java/com/example/auditlog/logging/AuditInvocation.java) · [스레드풀 설정](src/main/java/com/example/auditlog/logging/AuditExecutorConfiguration.java)
+
+## 두 변경이 해결한 문제
+
+1. **기록 범위를 Controller로 줄였습니다.** 기존에는 Controller 1개, Service 1개, 내부 조회 3개의 정상 반환마다 이력을 동기 저장했습니다. 범위를 좁힌 뒤에는 한 요청에 한 건을 남깁니다.
+2. **DB 저장을 워커로 분리했습니다.** 요청 스레드는 메서드·경로·시각 등 필요한 값으로 이력 객체를 만들어 작업을 제출합니다. 별도 워커가 DB에 쓰므로 제출이 성공한 요청은 저장이 끝나기 전에 결과를 반환할 수 있습니다.
 
 ```mermaid
 flowchart LR
     subgraph CALLER["요청 스레드"]
-        A["Controller → Service → 조회"] --> B["LogAspect가 사용 이력 생성"]
-        B --> C["logExecutor에 작업 제출"]
-        C --> D["HTTP 결과 반환"]
+        A["Controller → Service → 조회"] --> B["ControllerAuditAspect<br/>이력 생성·작업 제출"]
+        B --> C["HTTP 결과 반환"]
     end
     subgraph WORKER["로그 워커"]
-        E["AsyncAuditWriter"] --> F["AuditStore<br/>별도 트랜잭션"] --> G[("H2 audit_log")]
+        D["AsyncAuditWriter"] --> E["AuditStore<br/>저장 트랜잭션"] --> F[("H2 audit_log")]
     end
-    C --> E
+    B --> D
 ```
 
-## 구현 코드
+실행기는 기본 스레드 5개, 최대 10개, 대기 큐 500개를 사용합니다. 스레드와 큐가 모두 차면 제출이 거부될 수 있고, 워커에서 DB 쓰기에 실패하면 오류를 기록합니다. 이 예제는 메모리 큐를 사용하므로 사용 이력을 반드시 보존해야 하는 환경에서는 별도의 저장·재처리 정책이 필요합니다.
 
-| 볼 코드 | 확인할 내용 |
-| --- | --- |
-| [개선 전 AOP](src/main/java/io/github/leticiakang/auditlog/logging/SynchronousAuditAspect.java), [개선 후 AOP](src/main/java/io/github/leticiakang/auditlog/logging/ControllerAuditAspect.java) | 중첩 호출의 동기 저장에서 Controller 단위 기록으로 변경 |
-| [NoLogging](src/main/java/io/github/leticiakang/auditlog/logging/NoLogging.java), [공통 조회 예제](src/main/java/io/github/leticiakang/auditlog/catalog/CatalogController.java) | 제외 어노테이션을 붙인 `/api/catalog/options` |
-| [이력 데이터 추출](src/main/java/io/github/leticiakang/auditlog/logging/AuditInvocation.java), [Async 워커](src/main/java/io/github/leticiakang/auditlog/logging/AsyncAuditWriter.java) | 요청 스레드에서 값 추출, 별도 Spring 빈에 작업 제출 |
-| [실행기](src/main/java/io/github/leticiakang/auditlog/logging/AuditExecutorConfiguration.java), [DB 저장](src/main/java/io/github/leticiakang/auditlog/logging/AuditStore.java) | core 5, max 10, 큐 500. 워커에서 호출하는 별도 저장 트랜잭션 |
+## 테스트로 재현
 
-## 실행 및 검증
+JDK 21을 준비하고 [저장소 ZIP](https://github.com/LeticiaKang/engineering-portfolio/archive/refs/heads/main.zip)을 풀어 아래 명령을 루트에서 실행합니다. 첫 실행에서는 Gradle Wrapper가 Gradle 8.5와 의존성을 내려받습니다.
 
-JDK 21과 Gradle 8.5 환경에서 아래 명령을 실행합니다. 첫 실행에는 의존성을 내려받습니다.
+**Windows PowerShell**
+
+```powershell
+cd case-studies/async-audit-log
+.\gradlew.bat test
+```
+
+**macOS · Linux**
 
 ```sh
 cd case-studies/async-audit-log
-gradle test
-gradle bootRun
+./gradlew test
 ```
 
-서버가 시작되면 `http://127.0.0.1:8080/api/catalog`로 GET 요청을 보낼 수 있습니다. 기준 프로필은 서버를 종료한 뒤 `gradle bootRun --args="--spring.profiles.active=baseline"`으로 실행합니다. 같은 요청에서 두 프로필의 DB 행 수와 응답 반환 동작은 자동화 테스트로 확인할 수 있습니다. [검증 결과와 테스트 경로](docs/verification.md)
+기대 결과는 **4건 통과**입니다. 터미널에 각 테스트의 `PASSED`가 보이고, 상세 리포트는 사례 디렉터리의 `build/reports/tests/test/index.html`에 생성됩니다. 각 테스트가 무엇을 확인하는지는 [검증 결과](docs/verification.md)에서 볼 수 있습니다.
 
-## 운영에서 고려할 점
+<details>
+<summary>로컬에서 API 응답도 확인하기</summary>
 
-이 예제는 프로세스 내부의 제한된 큐에 작업을 제출합니다. 워커와 큐가 모두 포화되면 기본 정책에 따라 제출이 거부될 수 있고, 워커의 DB 저장 실패는 오류 로그에 기록됩니다. 작업을 반드시 보존해야 하는 감사 요구가 있다면 오류 이후 재처리와 저장 보장을 별도로 설계해야 합니다.
+사례 디렉터리에서 Windows는 `.\gradlew.bat bootRun`, macOS·Linux는 `./gradlew bootRun`을 실행합니다. 서버가 뜨면 다른 터미널이나 브라우저에서 `GET http://127.0.0.1:8080/api/catalog`를 호출합니다. 응답의 `count`는 2입니다. 두 프로필의 DB 적재 행 수는 위 자동화 테스트로 비교합니다.
+
+</details>

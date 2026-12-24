@@ -1,4 +1,4 @@
-package io.github.leticiakang.auditlog.logging;
+package com.example.auditlog.logging;
 
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -18,9 +18,9 @@ public class ControllerAuditAspect {
     }
 
     @Around("""
-            execution(public * io.github.leticiakang.auditlog.catalog..*Controller.*(..))
-            && !@within(io.github.leticiakang.auditlog.logging.NoLogging)
-            && !@annotation(io.github.leticiakang.auditlog.logging.NoLogging)
+            execution(public * com.example.auditlog.catalog..*Controller.*(..))
+            && !@within(com.example.auditlog.logging.NoLogging)
+            && !@annotation(com.example.auditlog.logging.NoLogging)
             """)
     public Object logRequest(ProceedingJoinPoint invocation) throws Throwable {
         return AuditInvocation.proceed(invocation, writer::save);

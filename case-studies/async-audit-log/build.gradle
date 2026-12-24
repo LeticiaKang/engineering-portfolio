@@ -3,7 +3,7 @@ plugins {
     id 'org.springframework.boot' version '3.3.0'
 }
 
-group = 'io.github.leticiakang'
+group = 'com.example'
 version = '1.0.0'
 
 java {
@@ -33,4 +33,7 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+    }
 }

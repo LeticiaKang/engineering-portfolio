@@ -1,4 +1,4 @@
-package io.github.leticiakang.auditlog.logging;
+package com.example.auditlog.logging;
 
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -17,7 +17,7 @@ public class SynchronousAuditAspect {
         this.auditStore = auditStore;
     }
 
-    @Around("execution(public * io.github.leticiakang.auditlog.catalog..*(..))")
+    @Around("execution(public * com.example.auditlog.catalog..*(..))")
     public Object logInvocation(ProceedingJoinPoint invocation) throws Throwable {
         return AuditInvocation.proceed(invocation, auditStore::save);
     }

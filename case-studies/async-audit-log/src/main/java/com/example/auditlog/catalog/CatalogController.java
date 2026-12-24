@@ -1,6 +1,6 @@
-package io.github.leticiakang.auditlog.catalog;
+package com.example.auditlog.catalog;
 
-import io.github.leticiakang.auditlog.logging.NoLogging;
+import com.example.auditlog.logging.NoLogging;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;

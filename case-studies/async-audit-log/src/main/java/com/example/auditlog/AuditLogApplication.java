@@ -1,4 +1,4 @@
-package io.github.leticiakang.auditlog;
+package com.example.auditlog;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

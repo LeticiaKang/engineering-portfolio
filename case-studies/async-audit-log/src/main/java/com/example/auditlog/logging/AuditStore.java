@@ -1,4 +1,4 @@
-package io.github.leticiakang.auditlog.logging;
+package com.example.auditlog.logging;
 
 import java.sql.Timestamp;
 import org.springframework.jdbc.core.JdbcTemplate;

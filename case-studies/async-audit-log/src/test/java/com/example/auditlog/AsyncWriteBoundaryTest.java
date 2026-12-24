@@ -1,4 +1,4 @@
-package io.github.leticiakang.auditlog;
+package com.example.auditlog;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
