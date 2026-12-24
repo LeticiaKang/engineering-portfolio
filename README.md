@@ -4,6 +4,13 @@
 
 > 각 주제의 질문과 검증 계획을 정리했습니다. API 이력 중복 제거와 비동기 저장 사례의 [예제 코드](./case-studies/async-audit-log/)와 [검증 결과](./case-studies/async-audit-log/docs/verification.md)를 볼 수 있습니다.
 
+## 대표 프로젝트
+
+| 프로젝트 | 검증할 질문 |
+| --- | --- |
+| [교육기관 수료증 일괄 발급](https://github.com/LeticiaKang/case-course-certificates) | 동시 신청과 메시지 발행 실패가 겹쳐도 한도를 한 번만 차감할 수 있을까? |
+| [백엔드 부하 테스트와 병목 분석](https://github.com/LeticiaKang/lab-performance-testing) | HikariCP 대기가 늘었을 때 풀 크기와 SQL 지연의 영향을 어떻게 구분할까? |
+
 ## [실무 사례 재구현](./case-studies/)
 
 | 주제 | 핵심 질문 |
@@ -30,10 +37,3 @@
 | [네트워크 지연 분석](./notes/network-latency/) | 응답 지연이 커졌을 때 어느 구간부터 확인할까? |
 | [DinD에서 Kaniko로 전환](./notes/dind-to-kaniko/) | Docker 버전이 같아도 이미지 푸시 결과가 달라지는 이유는 무엇일까? |
 | [서버 이관과 복원 검증](./notes/server-migration/) | DNS 전환 전에 복원 상태를 어떻게 확인할까? |
-
-## 별도 프로젝트 계획
-
-| 프로젝트 | 주요 주제 |
-| --- | --- |
-| `case-badge-issuance` | 발급 한도 동시성 제어, 커밋 이후 처리, 메시지 발행 실패 복구 |
-| `lab-performance-testing` | k6 부하 시나리오, HikariCP 대기 시간과 병목 분석 |
